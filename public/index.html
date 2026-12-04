@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registry Center - 服務來源註冊中心</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<div class="container">
+    <!-- Header -->
+    <header class="app-header">
+        <div class="header-top">
+            <span class="badge-live">
+                <span class="dot-live"></span>
+                Registry Gateway Active
+            </span>
+            <span style="font-size: 12px; color: #c7d2fe;">Port 3000 • REST API</span>
+        </div>
+        <div class="header-main">
+            <div>
+                <h1 class="app-title">Registry Center 控制台</h1>
+                <p class="app-desc">集中管理微服務來源、Agent 資料介面探索、動態健康度監控與調用統計。來源程式於後端啟動時自動登記接入。</p>
+            </div>
+            <div class="header-actions">
+                <button class="btn-secondary" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);" onclick="triggerRefresh()">
+                    <span id="refresh-icon">🔄</span> 重新整理與健康檢查
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Stat Cards -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon icon-blue">📦</div>
+            <div class="stat-info">
+                <div class="stat-label">存活微服務來源</div>
+                <div class="stat-value" id="stat-total-sources">0</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon icon-purple">📊</div>
+            <div class="stat-info">
+                <div class="stat-label">全站累計呼叫次數</div>
+                <div class="stat-value" id="stat-total-calls">0 次</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon icon-green">⚡</div>
+            <div class="stat-info">
+                <div class="stat-label">連線健康檢查</div>
+                <div class="stat-value" style="font-size: 18px; color: #059669;">自動剔除失效來源</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon icon-purple">🤖</div>
+            <div class="stat-info">
+                <div class="stat-label">Agent 查詢入口</div>
+                <div class="stat-value" style="font-size: 16px; font-family: monospace; color: #6366f1;">/sources</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Sources Table Card -->
+    <main class="main-card">
+        <!-- Toolbar -->
+        <div class="toolbar">
+            <div class="search-wrap">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="search-input" class="search-input" placeholder="搜尋來源名稱、介紹或 ID..." oninput="handleSearch()">
+            </div>
+            <div class="toolbar-buttons">
+                <button class="btn-secondary" onclick="triggerRefresh()">
+                    <span>🔄</span> 重新整理
+                </button>
+            </div>
+        </div>
+
+        <!-- Table -->
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 25%;">來源名稱 (Name)</th>
+                        <th style="width: 30%;">功能介紹 (Description)</th>
+                        <th style="width: 20%;">Callback URL</th>
+                        <th style="width: 10%; text-align: center;">調用次數</th>
+                        <th style="width: 15%; text-align: right;">操作 (Actions)</th>
+                    </tr>
+                </thead>
+                <tbody id="sources-table-body">
+                    <!-- Dynamic rows rendered by app.js -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="empty-state" style="display: none;">
+            <div class="empty-icon">📭</div>
+            <div class="empty-title">尚未登記任何服務來源</div>
+            <p style="font-size: 13.5px; color: var(--slate-600); margin-bottom: 6px;">
+                服務來源是透過啟動相應微服務完成註冊（例如執行 <code>npm run install</code> 或 <code>node runSourceServer.js</code>），系統將自動接入。
+            </p>
+            <p style="font-size: 12px; color: var(--slate-400);">
+                請在終端啟動服務後，點擊「重新整理」按鈕載入。
+            </p>
+        </div>
+    </main>
+
+    <!-- Legacy output compatibility anchor -->
+    <pre id="output" style="display: none;"></pre>
+</div>
+
+<!-- ================= MODALS ================= -->
+
+<!-- 1. Execute Modal -->
+<div id="run-modal" class="modal-overlay" onclick="handleBackdropClick(event, 'run-modal')">
+    <div class="modal-container modal-lg">
+        <div class="modal-header">
+            <h3 class="modal-title">
+                <span>▶ 來源執行結果</span>
+            </h3>
+            <button class="modal-close" onclick="closeModal('run-modal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="exec-header-meta">
+                <div>
+                    <strong id="run-modal-name" style="font-size: 15px; color: var(--slate-900);">Source Name</strong>
+                    <div id="run-modal-id" style="font-family: monospace; font-size: 11px; color: var(--slate-400);">ID</div>
+                </div>
+                <div id="run-modal-status" class="status-chip running">執行中...</div>
+            </div>
+            <div style="font-size: 12px; color: var(--slate-500); margin-bottom: 8px;">
+                目標網址：<code id="run-modal-url" style="font-family: monospace;">-</code>
+            </div>
+            <pre id="run-modal-output" class="result-output">載入資料中...</pre>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" onclick="copyResultOutput()">複製 JSON</button>
+            <button class="btn-primary" id="run-modal-rerun-btn">重新執行</button>
+            <button class="btn-secondary" onclick="closeModal('run-modal')">關閉</button>
+        </div>
+    </div>
+</div>
+
+<!-- 2. Delete Confirmation Modal -->
+<div id="delete-modal" class="modal-overlay" onclick="handleBackdropClick(event, 'delete-modal')">
+    <div class="modal-container" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3 class="modal-title" style="color: var(--rose-600);">
+                <span>⚠️ 確認刪除來源？</span>
+            </h3>
+            <button class="modal-close" onclick="closeModal('delete-modal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 14px; margin-bottom: 12px; color: var(--slate-700);">
+                確定要自註冊中心移除此來源登記嗎？此操作只會刪除註冊紀錄，不會停止外部運行的服務。
+            </p>
+            <div style="background: var(--slate-50); border: 1px solid var(--slate-200); border-radius: 8px; padding: 12px; font-size: 13px;">
+                <div><strong>名稱：</strong><span id="delete-modal-name">-</span></div>
+                <div style="margin-top: 4px;"><strong>ID：</strong><code id="delete-modal-id" style="font-family: monospace; font-size: 11.5px;">-</code></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" onclick="closeModal('delete-modal')">取消</button>
+            <button class="btn-danger" id="delete-modal-confirm-btn">確認刪除</button>
+        </div>
+    </div>
+</div>
+
+<!-- 3. Source Call Logs Modal (Pop up on clicking '調用次數') -->
+<div id="source-logs-modal" class="modal-overlay" onclick="handleBackdropClick(event, 'source-logs-modal')">
+    <div class="modal-container modal-lg">
+        <div class="modal-header">
+            <div>
+                <h3 class="modal-title">
+                    <span>📊 <span id="source-logs-modal-name">來源名稱</span> 調用日誌</span>
+                </h3>
+                <div id="source-logs-modal-sub" style="font-size: 12px; color: var(--slate-500); margin-top: 4px;">
+                    來源 ID: <code id="source-logs-modal-id" style="font-family: monospace;">-</code> • 累計調用: <strong id="source-logs-modal-count" style="color: var(--primary);">0 次</strong>
+                </div>
+            </div>
+            <button class="modal-close" onclick="closeModal('source-logs-modal')">&times;</button>
+        </div>
+        <div class="modal-body" style="padding: 0;">
+            <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width: 25%;">調用時間 (When)</th>
+                            <th style="width: 30%;">呼叫端 Agent (Who)</th>
+                            <th style="width: 25%;">執行狀態 (Status)</th>
+                            <th style="width: 20%; text-align: right;">耗時 (Duration)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="source-logs-modal-tbody">
+                        <!-- Dynamic rows rendered by app.js -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="source-logs-modal-empty" class="empty-state" style="display: none; padding: 40px 20px;">
+                <div class="empty-icon">📜</div>
+                <div class="empty-title">此來源尚未有任何調用記錄</div>
+                <p style="font-size: 12.5px; color: var(--slate-400);">當 Agent 或使用者透過 <code>/run</code> 執行此來源時，紀錄將自動呈現在此。</p>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" onclick="closeModal('source-logs-modal')">關閉</button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Notifications Container -->
+<div id="toast-container" class="toast-container"></div>
+
+<!-- Footer -->
+<footer class="app-footer">
+    Registry Center • 前後端分離架構 • Powered by WebServer
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

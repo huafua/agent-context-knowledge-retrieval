@@ -1,0 +1,11 @@
+{
+    "name": "registry-center",
+    "version": "1.0.0",
+    "main": "core/registry-center.js",
+    "scripts": {
+        "start": "node --watch runRegistryCenter.js",
+        "install":"node runSourceServer.js",
+        "test": "node tests/web-server.test.js && node tests/frontend-backend.test.js && node tests/source-installer.test.js"
+    },
+    "type": "module"
+}
