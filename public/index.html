@@ -8,109 +8,283 @@
 </head>
 <body>
 
-<div class="container">
-    <!-- Header -->
-    <header class="app-header">
-        <div class="header-top">
-            <span class="badge-live">
-                <span class="dot-live"></span>
-                Registry Gateway Active
-            </span>
-            <span style="font-size: 12px; color: #c7d2fe;">Port 3000 • REST API</span>
-        </div>
-        <div class="header-main">
-            <div>
-                <h1 class="app-title">Registry Center 控制台</h1>
-                <p class="app-desc">集中管理微服務來源、Agent 資料介面探索、動態健康度監控與調用統計。來源程式於後端啟動時自動登記接入。</p>
+<!-- ================= STEP 1: ADMIN LOGIN SCREEN (Default when not logged in) ================= -->
+<div id="auth-screen" class="auth-wrapper">
+    <div class="auth-card">
+        <div class="auth-header">
+            <div class="auth-badge">
+                <span>🔐</span> Registry Center Gateway
             </div>
-            <div class="header-actions">
-                <button class="btn-secondary" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);" onclick="triggerRefresh()">
-                    <span id="refresh-icon">🔄</span> 重新整理與健康檢查
-                </button>
-            </div>
+            <h1 class="auth-title">管理員登入</h1>
+            <p class="auth-desc">本系統受安全鑑權保護。登入為第一步，完成管理員驗證後方可進入控制台並載入系統數據。</p>
         </div>
-    </header>
-
-    <!-- Stat Cards -->
-    <div class="stats-grid">
-        <div class="stat-card">
-            <div class="stat-icon icon-blue">📦</div>
-            <div class="stat-info">
-                <div class="stat-label">存活微服務來源</div>
-                <div class="stat-value" id="stat-total-sources">0</div>
+        <form id="main-login-form" onsubmit="handleLoginSubmit(event)">
+            <div class="form-group">
+                <label class="form-label" for="login-username">管理員帳號 (Username)</label>
+                <input type="text" id="login-username" class="form-control" placeholder="admin" value="admin" required autocomplete="username">
             </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon icon-purple">📊</div>
-            <div class="stat-info">
-                <div class="stat-label">全站累計呼叫次數</div>
-                <div class="stat-value" id="stat-total-calls">0 次</div>
+            <div class="form-group">
+                <label class="form-label" for="login-password">管理員密碼 (Password)</label>
+                <input type="password" id="login-password" class="form-control" placeholder="••••••••" required autocomplete="current-password">
             </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon icon-green">⚡</div>
-            <div class="stat-info">
-                <div class="stat-label">連線健康檢查</div>
-                <div class="stat-value" style="font-size: 18px; color: #059669;">自動剔除失效來源</div>
+            <div class="tip-box" style="margin-top: 6px; margin-bottom: 20px; font-size: 12px;">
+                💡 預設初始管理員帳號：<code>admin</code> / 密碼：<code>admin123</code>
             </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon icon-purple">🤖</div>
-            <div class="stat-info">
-                <div class="stat-label">Agent 查詢入口</div>
-                <div class="stat-value" style="font-size: 16px; font-family: monospace; color: #6366f1;">/sources</div>
+            <button type="submit" class="btn-primary" id="login-submit-btn" style="width: 100%; justify-content: center; padding: 11px; font-size: 14.5px;">
+                <span>🚀</span> 驗證並進入控制台
+            </button>
+            <div style="text-align: center; margin-top: 18px;">
+                <a href="/docs" target="_blank" style="font-size: 13px; color: var(--primary); text-decoration: none;">📖 查閱 API 說明文檔 (/docs)</a>
             </div>
-        </div>
+        </form>
     </div>
+</div>
 
-    <!-- Main Sources Table Card -->
-    <main class="main-card">
-        <!-- Toolbar -->
-        <div class="toolbar">
-            <div class="search-wrap">
-                <span class="search-icon">🔍</span>
-                <input type="text" id="search-input" class="search-input" placeholder="搜尋來源名稱、介紹或 ID..." oninput="handleSearch()">
+<!-- ================= STEP 2: MAIN DASHBOARD CONSOLE (Revealed after Admin Login) ================= -->
+<div id="app-content" style="display: none; width: 100%; min-height: 100vh;">
+    <div class="dashboard-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="dashboard-sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-header">
+                    <span class="brand-icon">🌐</span>
+                    <div class="brand-text">
+                        <div class="brand-title">Registry Center</div>
+                        <div class="brand-sub">服務註冊與金鑰中心</div>
+                    </div>
+                </div>
+                <div class="sidebar-live-badge">
+                    <span class="dot-live"></span>
+                    <span>Gateway Active • Port 3000</span>
+                </div>
             </div>
-            <div class="toolbar-buttons">
-                <button class="btn-secondary" onclick="triggerRefresh()">
-                    <span>🔄</span> 重新整理
+
+            <div class="sidebar-section-label">核心管理 (Core)</div>
+            <nav class="sidebar-nav">
+                <button type="button" class="sidebar-nav-btn active" id="tab-btn-sources" onclick="switchTab('sources')">
+                    <span class="nav-btn-icon">📦</span>
+                    <span class="nav-btn-text">微服務來源</span>
+                    <span class="sidebar-badge" id="badge-sources-count">0</span>
+                </button>
+                <button type="button" class="sidebar-nav-btn" id="tab-btn-keys" onclick="switchTab('keys')">
+                    <span class="nav-btn-icon">🔑</span>
+                    <span class="nav-btn-text">API Key 金鑰</span>
+                    <span class="sidebar-badge" id="badge-keys-count">0</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-section-label">系統與工具 (Tools)</div>
+            <div class="sidebar-actions">
+                <a href="/docs" target="_blank" class="sidebar-action-btn" title="查看系統架構與 Agent 數據調用手冊">
+                    <span>📖</span>
+                    <span>API 說明文檔</span>
+                    <span style="font-size: 11px; color: var(--slate-400); margin-left: auto;">↗</span>
+                </a>
+                <button type="button" class="sidebar-action-btn" onclick="triggerRefresh()">
+                    <span id="refresh-icon">🔄</span>
+                    <span>重新整理與健康檢查</span>
                 </button>
             </div>
-        </div>
 
-        <!-- Table -->
-        <div class="table-responsive">
-            <table>
-                <thead>
-                    <tr>
-                        <th style="width: 25%;">來源名稱 (Name)</th>
-                        <th style="width: 30%;">功能介紹 (Description)</th>
-                        <th style="width: 20%;">Callback URL</th>
-                        <th style="width: 10%; text-align: center;">調用次數</th>
-                        <th style="width: 15%; text-align: right;">操作 (Actions)</th>
-                    </tr>
-                </thead>
-                <tbody id="sources-table-body">
-                    <!-- Dynamic rows rendered by app.js -->
-                </tbody>
-            </table>
-        </div>
+            <div class="sidebar-footer">
+                <div class="sidebar-user-card">
+                    <div class="sidebar-user-avatar">👤</div>
+                    <div class="sidebar-user-details">
+                        <div class="sidebar-user-name" id="admin-username-label">admin</div>
+                        <div class="sidebar-user-role">系統管理員</div>
+                    </div>
+                    <button type="button" class="btn-sidebar-logout" onclick="handleLogout()" title="登出管理員">
+                        登出
+                    </button>
+                </div>
+            </div>
+        </aside>
 
-        <!-- Empty State -->
-        <div id="empty-state" class="empty-state" style="display: none;">
-            <div class="empty-icon">📭</div>
-            <div class="empty-title">尚未登記任何服務來源</div>
-            <p style="font-size: 13.5px; color: var(--slate-600); margin-bottom: 6px;">
-                服務來源是透過啟動相應微服務完成註冊（例如執行 <code>npm run install</code> 或 <code>node runSourceServer.js</code>），系統將自動接入。
-            </p>
-            <p style="font-size: 12px; color: var(--slate-400);">
-                請在終端啟動服務後，點擊「重新整理」按鈕載入。
-            </p>
-        </div>
-    </main>
+        <!-- Main Content Area -->
+        <main class="dashboard-main">
+            <!-- Dynamic view title bar -->
+            <header class="main-view-header">
+                <div>
+                    <h1 class="main-view-title" id="view-title">微服務來源管理</h1>
+                    <p class="main-view-desc" id="view-desc">集中管理微服務來源、Agent 資料介面探索、動態連線健康度監控與調用統計。</p>
+                </div>
+            </header>
 
-    <!-- Legacy output compatibility anchor -->
-    <pre id="output" style="display: none;"></pre>
+            <!-- ================= VIEW 1: SOURCES ================= -->
+            <div id="tab-view-sources">
+                <!-- Stat Cards -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon icon-blue">📦</div>
+                        <div class="stat-info">
+                            <div class="stat-label">存活微服務來源</div>
+                            <div class="stat-value" id="stat-total-sources">0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon icon-purple">📊</div>
+                        <div class="stat-info">
+                            <div class="stat-label">全站累計呼叫次數</div>
+                            <div class="stat-value" id="stat-total-calls">0 次</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon icon-green">⚡</div>
+                        <div class="stat-info">
+                            <div class="stat-label">連線健康檢查</div>
+                            <div class="stat-value" style="font-size: 18px; color: #059669;">自動剔除失效來源</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon icon-purple">🔒</div>
+                        <div class="stat-info">
+                            <div class="stat-label">註冊安全機制</div>
+                            <div class="stat-value" style="font-size: 16px; color: #4f46e5;">強制 API Key 驗證</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Sources Table Card -->
+                <main class="main-card">
+                    <!-- Toolbar -->
+                    <div class="toolbar">
+                        <div class="search-wrap">
+                            <span class="search-icon">🔍</span>
+                            <input type="text" id="search-input" class="search-input" placeholder="搜尋來源名稱、介紹或 ID..." oninput="handleSearch()">
+                        </div>
+                        <div class="toolbar-buttons">
+                            <button class="btn-secondary" onclick="triggerRefresh()">
+                                <span>🔄</span> 重新整理
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Table -->
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 25%;">來源名稱 (Name)</th>
+                                    <th style="width: 30%;">功能介紹 (Description)</th>
+                                    <th style="width: 20%;">Callback URL</th>
+                                    <th style="width: 10%; text-align: center;">調用次數</th>
+                                    <th style="width: 15%; text-align: right;">操作 (Actions)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sources-table-body">
+                                <!-- Dynamic rows rendered by app.js -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Empty State -->
+                    <div id="empty-state" class="empty-state" style="display: none;">
+                        <div class="empty-icon">📭</div>
+                        <div class="empty-title">尚未登記任何服務來源</div>
+                        <p style="font-size: 13.5px; color: var(--slate-600); margin-bottom: 6px;">
+                            服務來源是透過啟動相應微服務攜帶有效 API Key 完成註冊（例如執行 <code>npm run install</code> 或 <code>node runSourceServer.js</code>），系統將自動接入。
+                        </p>
+                        <p style="font-size: 12px; color: var(--slate-400);">
+                            請在終端啟動服務後，點擊「重新整理」按鈕載入。
+                        </p>
+                    </div>
+                </main>
+            </div>
+
+            <!-- ================= VIEW 2: API KEYS ================= -->
+            <div id="tab-view-keys" style="display: none;">
+                <!-- API Keys Stat Cards -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon icon-blue">🔑</div>
+                        <div class="stat-info">
+                            <div class="stat-label">總 API Key 數量</div>
+                            <div class="stat-value" id="stat-total-keys">0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon icon-green">🟢</div>
+                        <div class="stat-info">
+                            <div class="stat-label">啟用中金鑰 (Active)</div>
+                            <div class="stat-value" id="stat-active-keys" style="color: #059669;">0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon icon-purple">🔴</div>
+                        <div class="stat-info">
+                            <div class="stat-label">已禁用金鑰 (Disabled)</div>
+                            <div class="stat-value" id="stat-disabled-keys" style="color: #e11d48;">0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon icon-purple">🛡️</div>
+                        <div class="stat-info">
+                            <div class="stat-label">註冊鑑權策略</div>
+                            <div class="stat-value" style="font-size: 16px; color: #4f46e5;">未提供或禁用直接拒絕</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main API Keys Table Card -->
+                <main class="main-card">
+                    <!-- Toolbar -->
+                    <div class="toolbar">
+                        <div class="search-wrap">
+                            <span class="search-icon">🔍</span>
+                            <input type="text" id="key-search-input" class="search-input" placeholder="搜尋金鑰名稱或 Key..." oninput="handleKeySearch()">
+                        </div>
+                        <div class="toolbar-buttons">
+                            <button class="btn-primary" onclick="openCreateKeyModal()">
+                                <span>➕</span> 建立 API Key
+                            </button>
+                            <button class="btn-secondary" onclick="loadApiKeys()">
+                                <span>🔄</span> 重新整理
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Table -->
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 20%;">金鑰名稱 (Name)</th>
+                                    <th style="width: 25%;">API Key 金鑰</th>
+                                    <th style="width: 12%; text-align: center;">狀態 (Status)</th>
+                                    <th style="width: 15%;">建立時間</th>
+                                    <th style="width: 15%;">最後使用</th>
+                                    <th style="width: 13%; text-align: right;">操作 (Actions)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="keys-table-body">
+                                <!-- Dynamic rows rendered by app.js -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Empty State for Keys -->
+                    <div id="keys-empty-state" class="empty-state" style="display: none;">
+                        <div class="empty-icon">🔐</div>
+                        <div class="empty-title">尚未建立任何 API Key</div>
+                        <p style="font-size: 13.5px; color: var(--slate-600); margin-bottom: 12px;">
+                            微服務向註冊中心 (<code>/register</code>) 接入時必須通過 API Key 校驗。點擊下方按鈕即可快速建立新金鑰。
+                        </p>
+                        <button class="btn-primary" onclick="openCreateKeyModal()">
+                            <span>➕</span> 立即建立 API Key
+                        </button>
+                    </div>
+                </main>
+            </div>
+
+            <!-- Legacy output compatibility anchor -->
+            <pre id="output" style="display: none;"></pre>
+
+            <!-- Footer -->
+            <footer class="app-footer">
+                Registry Center • 管理員安全認證 • API Key 鑑權管理 • 前後端分離架構 • Powered by WebServer
+            </footer>
+        </main>
+    </div>
 </div>
 
 <!-- ================= MODALS ================= -->
@@ -145,7 +319,7 @@
     </div>
 </div>
 
-<!-- 2. Delete Confirmation Modal -->
+<!-- 2. Delete Confirmation Modal (Sources) -->
 <div id="delete-modal" class="modal-overlay" onclick="handleBackdropClick(event, 'delete-modal')">
     <div class="modal-container" style="max-width: 460px;">
         <div class="modal-header">
@@ -170,7 +344,7 @@
     </div>
 </div>
 
-<!-- 3. Source Call Logs Modal (Pop up on clicking '調用次數') -->
+<!-- 3. Source Call Logs Modal -->
 <div id="source-logs-modal" class="modal-overlay" onclick="handleBackdropClick(event, 'source-logs-modal')">
     <div class="modal-container modal-lg">
         <div class="modal-header">
@@ -212,13 +386,113 @@
     </div>
 </div>
 
+<!-- 4. Create API Key Modal -->
+<div id="create-key-modal" class="modal-overlay" onclick="handleBackdropClick(event, 'create-key-modal')">
+    <div class="modal-container" style="max-width: 520px;">
+        <div class="modal-header">
+            <h3 class="modal-title">
+                <span>🔑 建立新 API Key</span>
+            </h3>
+            <button class="modal-close" onclick="closeModal('create-key-modal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label" for="new-key-name">金鑰名稱 / 用途備註 <span style="color: var(--rose-600);">*</span></label>
+                <input type="text" id="new-key-name" class="form-control" placeholder="例如：人事管理微服務、訂單微服務..." maxlength="60">
+            </div>
+
+            <div class="form-group">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <label class="form-label" for="new-key-value" style="margin-bottom: 0;">API Key 內容</label>
+                    <button type="button" class="btn-copy" onclick="regenerateRandomKey()" style="font-size: 11px; padding: 2px 8px;">
+                        <span>🎲</span> 重新隨機生成
+                    </button>
+                </div>
+                <input type="text" id="new-key-value" class="form-control" style="font-family: monospace;" placeholder="rc_...">
+                <div style="font-size: 11.5px; color: var(--slate-500); margin-top: 4px;">預設為高強度隨機金鑰，亦可依需求自訂字串。</div>
+            </div>
+
+            <div class="tip-box">
+                <strong>🛡️ 註冊鑑權說明：</strong><br>
+                微服務在向 <code>/register</code> 接入時必須通過此金鑰校驗。未攜帶或使用已禁用金鑰的請求將被直接拒絕並提示需要 API Key。
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" onclick="closeModal('create-key-modal')">取消</button>
+            <button class="btn-primary" id="create-key-submit-btn" onclick="submitCreateKey()">確認建立</button>
+        </div>
+    </div>
+</div>
+
+<!-- 5. Key Created Success Modal -->
+<div id="key-created-modal" class="modal-overlay" onclick="handleBackdropClick(event, 'key-created-modal')">
+    <div class="modal-container" style="max-width: 540px;">
+        <div class="modal-header">
+            <h3 class="modal-title" style="color: var(--emerald-600);">
+                <span>🎉 API Key 建立成功</span>
+            </h3>
+            <button class="modal-close" onclick="closeModal('key-created-modal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 13.5px; color: var(--slate-700); margin-bottom: 12px;">
+                金鑰已成功登記並處於 <strong>啟用中</strong> 狀態。請妥善保存，微服務註冊接入時需攜帶此金鑰：
+            </p>
+
+            <div style="background: var(--slate-50); border: 1px solid var(--slate-200); border-radius: 8px; padding: 12px; margin-bottom: 14px;">
+                <div style="font-size: 12px; color: var(--slate-500);">金鑰名稱：<strong id="created-modal-name" style="color: var(--slate-800);">-</strong></div>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px;">
+                    <code id="created-modal-key" style="font-family: monospace; font-size: 13px; color: var(--primary); font-weight: 700; word-break: break-all;">-</code>
+                    <button class="btn-secondary" onclick="copyCreatedKey()" style="flex-shrink: 0; padding: 4px 10px; font-size: 12px;">
+                        <span>📋</span> 複製
+                    </button>
+                </div>
+            </div>
+
+            <div class="tip-box">
+                <strong>微服務接入配置方式：</strong>
+                <pre><code>// 方式一：在 registerSource 參數中傳入
+registerSource('my-service', 'desc', apis, 'http://127.0.0.1:3000/register', '<span class="created-key-slot">API_KEY</span>');
+
+// 方式二：透過環境變數傳入
+process.env.REGISTRY_API_KEY = '<span class="created-key-slot">API_KEY</span>';
+
+// 方式三：HTTP Header 傳入
+x-api-key: <span class="created-key-slot">API_KEY</span></code></pre>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-primary" onclick="copyCreatedKeyAndClose()">複製金鑰並關閉</button>
+        </div>
+    </div>
+</div>
+
+<!-- 6. Delete Key Confirmation Modal -->
+<div id="delete-key-modal" class="modal-overlay" onclick="handleBackdropClick(event, 'delete-key-modal')">
+    <div class="modal-container" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3 class="modal-title" style="color: var(--rose-600);">
+                <span>⚠️ 確認刪除 API Key？</span>
+            </h3>
+            <button class="modal-close" onclick="closeModal('delete-key-modal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 14px; margin-bottom: 12px; color: var(--slate-700);">
+                確定要刪除此 API Key 嗎？刪除後使用此 Key 的微服務將無法再向註冊中心成功註冊。
+            </p>
+            <div style="background: var(--slate-50); border: 1px solid var(--slate-200); border-radius: 8px; padding: 12px; font-size: 13px;">
+                <div><strong>金鑰名稱：</strong><span id="delete-key-modal-name">-</span></div>
+                <div style="margin-top: 4px;"><strong>ID：</strong><code id="delete-key-modal-id" style="font-family: monospace; font-size: 11.5px;">-</code></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" onclick="closeModal('delete-key-modal')">取消</button>
+            <button class="btn-danger" id="delete-key-modal-confirm-btn">確認刪除</button>
+        </div>
+    </div>
+</div>
+
 <!-- Toast Notifications Container -->
 <div id="toast-container" class="toast-container"></div>
-
-<!-- Footer -->
-<footer class="app-footer">
-    Registry Center • 前後端分離架構 • Powered by WebServer
-</footer>
 
 <script src="/app.js"></script>
 </body>

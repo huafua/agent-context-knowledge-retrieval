@@ -244,6 +244,25 @@ export class WebServer {
             const reqMethod = (req.method || 'GET').toUpperCase();
             const reqPath = req.pathname;
 
+            // Parse request body for methods with payload
+            req.body = null;
+            if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(reqMethod)) {
+                const chunks = [];
+                for await (const chunk of req) {
+                    chunks.push(chunk);
+                }
+                const rawBody = Buffer.concat(chunks).toString('utf-8');
+                if (rawBody) {
+                    try {
+                        req.body = JSON.parse(rawBody);
+                    } catch {
+                        req.body = rawBody;
+                    }
+                } else {
+                    req.body = {};
+                }
+            }
+
             // 1. Try static file serving for GET / HEAD requests
             if (reqMethod === 'GET' || reqMethod === 'HEAD') {
                 const served = await this._tryServeStatic(req, res);
