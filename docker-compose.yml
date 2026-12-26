@@ -29,6 +29,8 @@ services:
     environment:
       DB_HOST: mysql
       DB_PORT: "3306"
+    volumes:
+      - ${RUNTIME_CLAUDE_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}:/run/company-ca.crt:ro
     expose:
       - "8000"
     restart: unless-stopped

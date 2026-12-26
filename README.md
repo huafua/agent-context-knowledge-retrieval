@@ -1,14 +1,25 @@
 # SuperAgent Python
 
-SuperAgent 課程專案基礎版本，使用 Python 3.12–3.14、FastAPI、MySQL 8.0 和 React/TypeScript。
+SuperAgent 課程專案，使用 Python 3.12–3.14、FastAPI、MySQL 8.0 和 React/TypeScript；已完成第 05 節工程基礎與第 06 節插件化 CLI Runtime。
 
-本階段建立「瀏覽器 → API → MySQL」基礎鏈路，不接入模型呼叫、帳號、Chat、任務或 Agent 執行。尚未接入的頁面入口會明確標示為未實現。
+| 範圍 | 目前狀態 |
+| --- | --- |
+| 第 05 節 | 瀏覽器 → API → MySQL、健康檢查、Alembic、Compose |
+| 第 06 節 | Runtime 句柄、事件、結果、取消／超時、有界輸出、資源清理、Mock／Claude 適配及 Local／Docker 插件 |
+| 額外接入 | 帶 Bearer 授權的 Runtime HTTP/SSE API；本機 Compose 已驗證 Claude CLI → DeepSeek 真實執行 |
+| 後續章節 | 尚未接入帳號、Chat 頁面／存儲、持久化任務、調度、Worker 或重啟恢復 |
+
+程式與設定範例仍預設關閉 Runtime HTTP API、使用 Mock／Local；本機 Claude 部署由 Git 忽略的 `.env` 顯式啟用，克隆倉庫不會自動取得憑據或呼叫付費模型。`http://localhost:8080` 仍是第 05 節基礎頁面，查看 Runtime 使用命令行或 HTTP/SSE，不是 Chat UI。
+
+開發環境、今日問題與解法、測試證據及截圖見 [2026-12-26 開發與測試記錄](2026-12-26-development-log.md)。
 
 ## 環境需求
 
 - Python 3.12–3.14 與 [uv](https://docs.astral.sh/uv/)；Docker 後端固定使用 Python 3.14.4
 - Node.js 22 與 npm
 - Docker Engine 與 Docker Compose 外掛（僅 Compose 部署需要）
+
+本次實測環境為 Windows Python 3.12.14／Node.js 26.12.1，以及 WSL Ubuntu 26.04.1／Python 3.14.4／Docker Engine 29.10.1／Compose v5.8.1。Frontend 建置映像使用 Node.js 22.13.1，backend 使用 Python 3.14.4；不要混同本機與映像版本。Docker 在 WSL，本文 Docker 命令應在 WSL 終端執行，或使用已有 Docker CLI 的其他開發環境。Local Runtime 的 POSIX 進程組驗證在 WSL 執行，不在 Windows 原生環境驗收。
 
 ## 本地開發設定
 
@@ -139,3 +150,134 @@ Alembic 遷移需明確執行，不會在應用啟動時自動執行。首條遷
 ## 驗證說明
 
 後端測試使用臨時 SQLite 引擎驗證資料庫可用情況，並以失敗測試引擎驗證不可用情況，不需連接真實 MySQL。Compose 端到端檢查需要 Docker Engine 及可丟棄的本機測試資料庫。
+
+2026-12-26 已執行的驗證：
+
+| 測試 | 結果 |
+| --- | --- |
+| Windows 完整 backend pytest | 17 passed、24 skipped；POSIX Local／Docker 跳過，另有既有 Starlette／httpx 棄用警告 |
+| 最新 WSL Runtime 測試 | 33 項中 29 通過，4 Docker opt-in 跳過 |
+| 前次 WSL Runtime 含 Docker 測試 | 當時 32 項全部通過；最新新增工具／預算測試後未重跑 Docker 四項 |
+| WSL 真實 Claude | 文字執行與相同 HOME／工作區下的 Local 會話恢復通過 |
+| Compose 真實 HTTP/SSE | `RUNTIME_OK`、`succeeded`、exit 0、唯一 `finished`；readiness 200、未授權提交 401 |
+
+跳過不等於通過；真實模型驗證只覆蓋記錄的 CLI 版本、供應商與受限配置，不代表企業級隔離或任意工具權限已驗證。
+
+若本機 `.env` 已啟用容器專用 Runtime，在 Windows PowerShell 以以下方式執行回歸，不修改 `.env`：
+
+```powershell
+Set-Location backend
+$env:RUNTIME_API_ENABLED = "false"
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+該環境變量對當前 PowerShell 會話及後續子進程有效，需恢復原環境時另開終端。HTTP API 測試自行啟用隔離設定並指定 Mock／Local，不呼叫付費模型；WSL Local／Docker 命令見下節。
+
+## CLI Runtime（第 06 節已完成）
+
+Runtime 函式庫提供 `RunRequest` 與 `RuntimeManager.submit()`；句柄可透過 `events()` 消費一次事件、`cancel()` 請求取消，以及 `wait()` 重複取得同一結果。請在結束時呼叫 `await manager.close()`，檢查返回的未確認資源；對 `cleanup_unconfirmed` 可嘗試 `retry_cleanup(run_id)`，確認前不可釋放。一般終態 10 分鐘後回收，並不持久化或支援重啟恢復。
+
+從 WSL 使用無外網的 Mock 執行演示：
+
+```sh
+cd /mnt/d/SuperAgent/superagent_python/backend
+python3 -m app.runtime.demo
+python3 -m unittest discover -s tests -p test_runtime.py -v
+```
+
+Docker Mock 演示與測試需要可用的 WSL Docker Engine，首次建置可能需要下載 `python:3.14.4-slim`：
+
+```sh
+cd /mnt/d/SuperAgent/superagent_python
+docker build -f backend/Dockerfile.runtime-mock -t superagent-runtime-mock:06 .
+cd backend
+python3 -m app.runtime.demo --docker-image superagent-runtime-mock:06
+SUPERAGENT_TEST_DOCKER_IMAGE=superagent-runtime-mock:06 python3 -m unittest discover -s tests -p test_runtime.py -v
+```
+
+Mock 輸出、會話及用量均為測試資料，並非真實模型結果。Local 需要 POSIX `waitid`／`WNOWAIT` 及預設 SIGCHLD handler，使用後端進程的權限，不提供安全隔離；Windows Local 不支援，macOS 尚未實測。Docker Mock 預設不連網、使用非 root 使用者、只掛載工作區並設定資源限制，但容器不代表企業級強隔離。不要將 Docker Socket 掛入業務容器。
+
+演示請求的目標為「分析會員提醒規則」，以標準輸入傳遞；Local 的啟動描述使用當前 Python 和 `mock_cli.py --scenario success`，Docker 使用映像內 `/usr/local/bin/python` 與 `/opt/superagent/mock_cli.py`。Mock 的 JSON 行 `{"type":"output","text":"Mock CLI: 開始分析"}` 會轉為 `output` 事件，`usage` 轉為標示 `mock_test_data` 的用量；`result` 形成最終結果和 `finished`。普通日誌不保存原始輸出、目標或環境變數。
+
+Local 在清理受控進程組之前保留尚未回收的組長，並先發送 SIGTERM、等待寬限期，再對該組發送 SIGKILL；自然退出時也會清理同組殘留子進程。Linux 會檢查 `/proc`，將 zombie 視為已退出；無法確認時回報 `cleanup_unconfirmed`，需運維人員檢查。此機制要求同一後端進程的其他程式不得並行回收 Runtime 的子進程；主動脫離進程組的子進程不受此版本保證。
+
+`app.runtime.factory.create_runtime(settings)` 沿用根目錄 `.env` 和環境變數；`RUNTIME_WORKSPACE_ROOT` 指向**已存在**的受信任工作區根目錄，`RUNTIME_TIMEOUT`、`RUNTIME_EVENT_LIMIT`、`RUNTIME_OUTPUT_LIMIT`、`RUNTIME_RECORD_LIMIT` 設定限制。事件緩衝以序列化事件位元組計算，至少 2048 bytes；最終結果另行保存，消費 `finished` 時提供。`RUNTIME_DOCKER_IMAGE` 是部署方提供的 Mock 映像；Docker 需明確配置，不能在失敗時回退 Local。`await manager.self_check()` 區分註冊狀態、外部依賴及映像可用性。
+
+### Runtime HTTP API
+
+此 API 僅供單實例、受信任的本地開發，預設關閉。啟用前必須設定 `RUNTIME_API_ENABLED=true`、指向已存在目錄的 `RUNTIME_WORKSPACE_ROOT`，以及至少 32 bytes 的隨機 `RUNTIME_API_TOKEN`。令牌應透過安全的環境設定提供，不要提交、記錄或放入 URL。啟用但未設定有效令牌時，後端會拒絕啟動。所有 Runtime 請求都須帶 `Authorization: Bearer <token>`。
+
+服務端使用 `RUNTIME_API_ADAPTER`（程式預設 `mock`）及 `RUNTIME_API_ENVIRONMENT`（預設 `local`）決定執行方式；客戶端不能指定程序、工作區、模型或環境。Local 繼承後端權限；容器內的 Local 是容器內部，不是 WSL 宿主機。只有在可信環境啟用，並將服務綁定 loopback 或透過安全代理限制存取；令牌不提供 TLS、多租戶或執行隔離。現有 Compose 前端綁定所有網路介面，不能僅憑令牌就視為公開部署安全。
+
+| 方法 | 路徑 | 說明 |
+| --- | --- | --- |
+| POST | `/api/v1/runtime/runs` | JSON `{"goal":"..."}`；接受後回傳 `run_id`，不代表已啟動 |
+| GET | `/api/v1/runtime/runs/{run_id}` | 查詢狀態與可用的最終結果 |
+| POST | `/api/v1/runtime/runs/{run_id}/cancel` | 請求取消；`accepted` 不代表已停止 |
+| GET | `/api/v1/runtime/runs/{run_id}/events` | SSE 事件：`started`、`output`、`usage`、`error`、`finished` |
+
+一般回應沿用 `code`、`message`、`data`、`request_id`；SSE 不包裝為普通 JSON。每次運行只允許一個事件消費者；斷線不取消執行，但不可重連或重播（攜帶 `Last-Event-ID` 返回 400）。最終結果仍可查詢，普通終態 10 分鐘後回收；HTTP 不提供持久化、Chat、資料庫紀錄或未確認資源的清理重試。清理未確認時，管理員可用 `run_id` 在後端日誌定位資源；程序關閉時會停止執行中的運行並再次記錄未確認資源。
+
+Docker Mock 不支援會話恢復。Claude 適配器需部署方顯式設定 `RUNTIME_CLAUDE_EXECUTABLE` 和 JSON 陣列 `RUNTIME_CLAUDE_ENV_ALLOWLIST`；WSL 原生 CLI 2.1.332 已在 DeepSeek `deepseek-flash[1m]` 下驗證文字事件、最終結果及 Local 會話恢復。`model_id` 接受此類上下文後綴並作為單一參數傳遞；不接受 shell 字元或其他參數。此驗證不代表其他版本、供應商或工具權限組合已通過。Claude 的 Docker 執行和 `context_materials` 注入目前不支援，會明確拒絕。`self_check()` 僅檢查當前配置的可用性，不會自動把任何同名 CLI 宣告為已驗證協定。
+
+Claude 協定測試中的 `backend/tests/fixtures/claude-sdk-0.2.188.jsonl` 依 Anthropic SDK 0.2.188 的[官方模擬測試](https://github.com/anthropics/claude-agent-sdk-python/blob/9f332969fb0af4f26d50b2ca93eb176e5e438e9f/tests/test_integration.py)改寫；示例文字及模型名稱已替換，**不是實際 CLI 流量**。SDK 該版本[標記對應 CLI 2.1.332](https://github.com/anthropics/claude-agent-sdk-python/blob/9f332969fb0af4f26d50b2ca93eb176e5e438e9f/src/claude_agent_sdk/_cli_version.py)。`backend/tests/fixtures/claude-2.1.332-deepseek.jsonl` 則來自 2026-12-26 經授權的 WSL 原生 CLI 真實測試：在 `ClaudeAdapter.parse()` 前擷取 JSON 記錄，僅保留協定欄位，替換會話與模型識別，刪除路徑、工具及環境資訊。其文本為無敏感內容的 `MAPLE` 測試詞，Token 與 CLI 費用欄位保留實測值；錯誤、中文位元組分片、未知事件及缺少結果的測試變體仍是合成資料，不冒充真實錯誤流量。
+
+### Claude 真實驗證結果
+
+在隔離的臨時工作區及 HOME，透過原生 CLI 2.1.332、DeepSeek 既有授權及公司代理執行兩輪；TLS 驗證保持開啟。啟動使用 `--print --verbose --output-format stream-json --include-partial-messages`；測試額外使用 `--bare --tools "" --strict-mcp-config --disable-slash-commands --no-chrome --permission-prompts none --max-budget-usd 0.05`，輸出上限 128 Tokens，僅傳送公開測試文本，未啟用工具或放寬權限。
+
+| 測試 | 結果 | CLI 返回用量 |
+| --- | --- | --- |
+| 要求記住 MAPLE，只回答該詞 | `succeeded`，exit 0，增量 MAP + LE，最終 MAPLE | input 64、output 30、USD 0.00107 |
+| 同一工作區/HOME，傳入第一輪實際 CLI Session ID，詢問先前測試詞 | `succeeded`，exit 0，最終 MAPLE，Session ID 相同 | input 86、output 73、USD 0.003325 |
+
+兩輪各有唯一 `started`、`finished`，連續事件序號，重複 `wait()` 返回同一結果，資源清理確認。用量取該輪最終 `result.usage`，不與 assistant 中間資料重複相加；Token 單位為 Tokens、CLI 費用單位為 USD，缺失值保持 `null`。CLI 回報合計 USD 0.004395；**這不是 DeepSeek 實際帳單核對**，跨恢復會話的增量／累計與計價語義仍標記 `claude_result_unverified_semantics`，不自行推算人民幣費用。
+
+### Compose Claude API 部署
+
+經使用者另行確認，本機 Compose 設定已切換 `RUNTIME_API_ADAPTER=claude`、`RUNTIME_API_ENVIRONMENT=local`。Backend 映像透過公司 npm 鏡像下載原生 Linux x86_64 Claude 2.1.332，核對 SHA-512 後安裝在 `/usr/local/bin/claude`；目前此映像建置不支援 ARM64。安裝階段不接收模型令牌或代理認證。
+
+本機、Git 忽略的 `.env` 提供 DeepSeek 及公司代理設定；這些憑據不寫入映像或程式碼。`RUNTIME_CLAUDE_ENV_ALLOWLIST` 明確列出傳給子進程的變量；容器使用獨立的 `/app/workspaces` 及 `/app/claude-home`。`RUNTIME_CLAUDE_CA_FILE` 指定 WSL 上已核准的公司 CA，Compose 唯讀掛載到 `/run/company-ca.crt`，並以 `NODE_EXTRA_CA_CERTS` 交給 CLI；沒有停用 TLS。未指定 CA 檔案時，Compose 預設掛載 Linux 系統 CA bundle，來源檔案必須存在。
+
+目前 `RUNTIME_CLAUDE_TOOLS_ENABLED=false`：啟用 bare 模式並關閉內建工具、MCP、skills 和 Chrome，權限提示一律拒絕；bare 模式的授權需提供 `ANTHROPIC_API_KEY`。`RUNTIME_CLAUDE_MAX_BUDGET_USD=0.05` 設定每輪 CLI 費用限額，`CLAUDE_CODE_MAX_OUTPUT_TOKENS=512` 限制輸出。CLI 計價與 DeepSeek 帳單可能不同，因此此限額不是經核實的供應商硬性帳單上限，也不是 API 全部請求的總預算。這些限制只由服務端設定，不由 HTTP 客戶端指定。
+
+修改本機設定後在 WSL 執行 `docker compose build backend`、`docker compose up -d --no-deps backend`。目前已驗證現有 Nginx 入口的真實 HTTP/SSE 請求：返回 `RUNTIME_OK`、`succeeded`、exit 0，唯一 `finished`；CLI 回報 USD 0.00096，資料庫 readiness 為 200。API 仍不提供 Chat 或跨 HTTP 請求的 CLI 會話恢復；容器重建會丟失未持久化的 HOME/工作區。
+
+切回離線模式可設定 `RUNTIME_API_ADAPTER=mock` 並重新建立 backend 容器。工具執行權限、多租戶隔離、Claude Docker 環境插件及上下文注入不在此真實文字/恢復驗證範圍內；這裡的 Claude 在 backend 容器內使用 Local，不是 Runtime 的 Docker 插件。
+
+### 查看真實 HTTP/SSE 效果
+
+以下在 WSL 對已配置好的 Compose backend 執行，從容器環境讀取 API 令牌，不將令牌放入命令參數。**此操作會呼叫真實模型並產生費用**；免費演示請使用前面的 `python3 -m app.runtime.demo`。
+
+```sh
+cd /mnt/d/SuperAgent/superagent_python
+docker compose exec -T backend python - <<'PY'
+import json
+import os
+import urllib.request
+
+base = "http://127.0.0.1:8000/api/v1/runtime/runs"
+client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+headers = {
+    "Authorization": "Bearer " + os.environ["RUNTIME_API_TOKEN"],
+    "Content-Type": "application/json",
+}
+request = urllib.request.Request(
+    base,
+    data=json.dumps({"goal": "Reply with RUNTIME_OK only. Do not use any tools."}).encode(),
+    headers=headers,
+)
+with client.open(request, timeout=15) as response:
+    run_id = json.load(response)["data"]["run_id"]
+with client.open(
+    urllib.request.Request(f"{base}/{run_id}/events", headers=headers),
+    timeout=120,
+) as response:
+    for line in response:
+        print(line.decode().rstrip(), flush=True)
+PY
+```
+
+預期看到 `started`、真實文字 `output`、可用的 `usage`、唯一 `finished` 與 `succeeded`。此演示直接連容器內 API；外部 Nginx 入口仍是 `http://localhost:8080/api/v1/runtime/runs`。範例的無代理 opener 僅用於 loopback 測試，不修改 Claude 對外的公司代理或 TLS。
+
+效果截圖：[Mock Runtime](assets/2026-12-26-development-log/mock-runtime.png)、[Claude／DeepSeek 真實 API](assets/2026-12-26-development-log/claude-runtime.png)。後者為另一輪中文演示，不是上表 `RUNTIME_OK` smoke test；CLI 的第三方模型名稱診斷出現在 stderr 時，不單憑 stderr 判定成功或失敗，仍以退出碼與解析後最終結果為準。

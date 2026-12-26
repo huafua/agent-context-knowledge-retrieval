@@ -1,0 +1,8 @@
+{"type":"system","subtype":"init","session_id":"redacted-session"}
+{"type":"stream_event","event":{"type":"message_start"}}
+{"type":"assistant","message":{"content":[],"model":"redacted-model"}}
+{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"MAP"}}}
+{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"LE"}}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"MAPLE"}],"model":"redacted-model"}}
+{"type":"stream_event","event":{"type":"message_stop"}}
+{"type":"result","subtype":"success","is_error":false,"result":"MAPLE","duration_ms":1603,"duration_api_ms":1572,"num_turns":1,"total_cost_usd":0.00107,"session_id":"redacted-session","usage":{"input_tokens":64,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":30}}

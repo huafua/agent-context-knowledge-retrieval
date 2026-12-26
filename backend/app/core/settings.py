@@ -1,6 +1,7 @@
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -20,6 +21,20 @@ class Settings(BaseSettings):
     db_user: str = "superagent"
     db_password: str = "local-dev-password"
     log_level: str = "INFO"
+    runtime_workspace_root: Path = PROJECT_ROOT / "workspaces"
+    runtime_timeout: float = Field(default=120, gt=0, allow_inf_nan=False)
+    runtime_event_limit: int = Field(default=1024 * 1024, ge=2048)
+    runtime_record_limit: int = Field(default=4 * 1024 * 1024, gt=0)
+    runtime_output_limit: int = Field(default=64 * 1024, ge=32)
+    runtime_docker_image: str | None = None
+    runtime_claude_executable: str | None = None
+    runtime_claude_env_allowlist: list[str] = Field(default_factory=list)
+    runtime_claude_tools_enabled: bool = True
+    runtime_claude_max_budget_usd: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    runtime_api_enabled: bool = False
+    runtime_api_token: SecretStr | None = None
+    runtime_api_adapter: Literal["mock", "claude"] = "mock"
+    runtime_api_environment: Literal["local", "docker"] = "local"
 
     @property
     def database_url(self) -> URL:

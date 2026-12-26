@@ -1,0 +1,4 @@
+FROM python:3.14.4-slim
+COPY backend/app/runtime/mock_cli.py /opt/superagent/mock_cli.py
+USER 65534:65534
+WORKDIR /workspace
