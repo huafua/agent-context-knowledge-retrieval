@@ -209,7 +209,7 @@ export RUNTIME_WORKSPACE_ROOT="$HOME/superagent-chat-workspaces"
 uv run --python 3.14.4 uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-另行啟動前端 `npm run dev`，在工作台新建聊天並發送訊息。Compose 的 Mock 設定如下，寫入自己的 `.env` 並確認隔離資料庫、完成遷移後重新建立服務；不要以此覆蓋正在運行的環境：
+另行啟動前端 `npm run dev`，在工作台新建聊天並發送訊息。工作台、任務、工作成果和管理頁面會佔滿可用視窗，聊天與會話列表可分別捲動；窄或矮的視窗可捲動整頁。Compose 的 Mock 設定如下，寫入自己的 `.env` 並確認隔離資料庫、完成遷移後重新建立服務；不要以此覆蓋正在運行的環境：
 
 ```dotenv
 CHAT_ENABLED=true
