@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getReadyStatus, type ServiceStatus } from './api'
+import ChatWorkspace from './ChatWorkspace'
 
 type View = 'workspace' | 'tasks' | 'results' | 'admin'
 
@@ -126,85 +127,16 @@ function Workspace({
         </div>
       </div>
 
-      <div className="workspace-grid">
-        <aside className="agent-rail surface">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">你的助手</p>
-              <h2>Agent</h2>
-            </div>
-            <span className="small-count">—</span>
-          </div>
-          <button className="agent-entry is-selected" type="button" aria-current="true">
-            <span className="agent-symbol">✦</span>
-            <span className="agent-entry-text">
-              <strong>SuperAgent</strong>
-              <small>工作台服務入口</small>
-            </span>
+      {service.kind === 'unavailable' && (
+        <div className="service-alert" role="alert">
+          <div><strong>目前無法確認服務狀態</strong><p>{service.message}</p></div>
+          <button className="button button-secondary" type="button" onClick={onRetry} disabled={checking}>
+            {checking ? '檢查中…' : '重試'}
           </button>
-          <div className="rail-divider" />
-          <p className="muted-copy">Agent 選擇功能將於後續課程接入。</p>
-          <div className="rail-bottom">
-            <span className="avatar avatar-soft">S</span>
-            <span><strong>工作空間</strong><small>本地環境</small></span>
-          </div>
-        </aside>
-
-        <section className="work-area surface" aria-label="工作目標">
-          <div className="work-topline">
-            <div className="work-title">
-              <span className="agent-symbol large">✦</span>
-              <div>
-                <h2>SuperAgent</h2>
-                <p>理解目標，協調工作</p>
-              </div>
-            </div>
-            <span className="coming-tag">功能預備中</span>
-          </div>
-
-          <div className="welcome">
-            <div className="welcome-star">✦</div>
-            <p className="eyebrow">開始一項工作</p>
-            <h2>讓想法，成為下一步</h2>
-            <p className="welcome-copy">
-              目標輸入、Agent 執行與資料提供將在後續課程接入。
-            </p>
-          </div>
-
-          <div className="composer" aria-label="工作輸入功能尚未實現">
-            <textarea
-              disabled
-              rows={2}
-              aria-label="工作目標"
-              placeholder="描述你想完成的工作……"
-            />
-            <div className="composer-footer">
-              <div className="composer-tools">
-                <button className="icon-button" type="button" disabled aria-label="附加資料">
-                  <span aria-hidden="true">＋</span>
-                </button>
-                <span>資料入口尚未實現</span>
-              </div>
-              <button className="send-button" type="button" disabled aria-label="提交工作">
-                ↑
-              </button>
-            </div>
-          </div>
-          {service.kind === 'unavailable' && (
-            <div className="service-alert" role="alert">
-              <div>
-                <strong>目前無法確認服務狀態</strong>
-                <p>{service.message}</p>
-              </div>
-              <button className="button button-secondary" type="button" onClick={onRetry} disabled={checking}>
-                {checking ? '檢查中…' : '重試'}
-              </button>
-            </div>
-          )}
-          {service.kind === 'ready' && (
-            <div className="service-meta">後端與資料庫連線正常</div>
-          )}
-        </section>
+        </div>
+      )}
+      <div className="workspace-grid">
+        <ChatWorkspace />
 
         <aside className="work-info surface" aria-label="工作資訊">
           <section className="info-section">

@@ -121,6 +121,21 @@ h1, h2, h3, p { margin-top: 0; }
 .admin-notice { display: flex; align-items: center; gap: 10px; max-width: 540px; margin-top: 25px; padding: 14px; border: 1px solid #eceaf7; border-radius: 8px; background: #faf9ff; color: #77718f; font-size: 10px; line-height: 1.6; }
 .notice-icon { display: grid; place-items: center; width: 19px; height: 19px; flex: 0 0 auto; border: 1px solid #d7d1f3; border-radius: 50%; color: #786ce0; font-size: 10px; }
 .footer { display: flex; justify-content: space-between; padding: 16px 5.1vw 21px; color: #a0a4ac; font-size: 9px; }
+.chat-action { border: 0; border-radius: 7px; padding: 7px 10px; background: #7163e8; color: #fff; font-size: 11px; cursor: pointer; }
+.chat-action:disabled { background: #c7c4d9; }
+.chat-session-list { display: flex; flex-direction: column; gap: 5px; margin: 18px 0; overflow-y: auto; max-height: 430px; }
+.chat-session { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
+.chat-session.is-selected { background: #f5f3ff; border-color: #eeebff; }
+.chat-session span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.chat-session small { color: #858a94; font-size: 9px; }
+.chat-messages { flex: 1; min-height: 260px; max-height: 500px; overflow-y: auto; padding: 16px 0; }
+.chat-message { margin-bottom: 12px; padding: 11px 13px; border-radius: 10px; background: #f7f7fa; font-size: 12px; overflow-wrap: anywhere; }
+.chat-message strong { font-size: 10px; color: #7163e8; }
+.chat-message p { margin: 6px 0 0; white-space: pre-wrap; line-height: 1.65; }
+.chat-message small { display: block; margin-top: 6px; color: #858a94; }
+.chat-user { background: #f2f0ff; }
+.chat-error { margin: 0 0 10px; padding: 10px; border-radius: 8px; background: #fff0e9; color: #995235; font-size: 11px; }
+.composer textarea:not(:disabled) { color: var(--ink); }
 
 @media (max-width: 1050px) {
   .topbar { gap: 23px; padding: 0 3vw; }

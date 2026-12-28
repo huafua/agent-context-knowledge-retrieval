@@ -1,17 +1,18 @@
 # SuperAgent Python
 
-SuperAgent 課程專案，使用 Python 3.12–3.14、FastAPI、MySQL 8.0 和 React/TypeScript；已完成第 05 節工程基礎與第 06 節插件化 CLI Runtime。
+SuperAgent 課程專案，使用 Python 3.12–3.14、FastAPI、MySQL 8.0 和 React/TypeScript；包含第 05 節工程基礎、第 06 節插件化 CLI Runtime 及第 07 節本地 Chat。
 
 | 範圍 | 目前狀態 |
 | --- | --- |
 | 第 05 節 | 瀏覽器 → API → MySQL、健康檢查、Alembic、Compose |
 | 第 06 節 | Runtime 句柄、事件、結果、取消／超時、有界輸出、資源清理、Mock／Claude 適配及 Local／Docker 插件 |
+| 第 07 節 | 固定本地身份的 Chat 會話、MySQL 歷史、SSE 回覆、停止及保守恢復 |
 | 額外接入 | 帶 Bearer 授權的 Runtime HTTP/SSE API；本機 Compose 已驗證 Claude CLI → DeepSeek 真實執行 |
-| 後續章節 | 尚未接入帳號、Chat 頁面／存儲、持久化任務、調度、Worker 或重啟恢復 |
+| 後續章節 | 尚未接入帳號、持久化任務、調度或 Worker；Chat 不會在重啟後重跑中斷的請求 |
 
-程式與設定範例仍預設關閉 Runtime HTTP API、使用 Mock／Local；本機 Claude 部署由 Git 忽略的 `.env` 顯式啟用，克隆倉庫不會自動取得憑據或呼叫付費模型。`http://localhost:8080` 仍是第 05 節基礎頁面，查看 Runtime 使用命令行或 HTTP/SSE，不是 Chat UI。
+程式與設定範例預設關閉 Chat 和 Runtime HTTP API，並使用 Mock／Local；本機 Claude 部署由 Git 忽略的 `.env` 顯式啟用，克隆倉庫不會自動取得憑據或呼叫付費模型。新設定須遷移資料庫並重新啟動服務後才會生效，不代表現有容器已更新。
 
-開發環境、今日問題與解法、測試證據及截圖見 [2026-12-26 開發與測試記錄](2026-12-26-development-log.md)。
+第 05／06 節的開發、問題與測試證據見 [2026-12-26 開發與測試記錄](2026-12-26-development-log.md)；第 07 節 Chat 見 [2026-12-28 開發與測試記錄](2026-12-28-development-log.md)。
 
 ## 環境需求
 
@@ -29,7 +30,7 @@ SuperAgent 課程專案，使用 Python 3.12–3.14、FastAPI、MySQL 8.0 和 Re
 Copy-Item .env.example .env
 ```
 
-依本機環境修改 `.env`。範例值僅供本機開發，不能用於公開部署。`DB_PORT` 是 MySQL 映射到主機的連接埠，預設為 `3307`。
+依本機環境修改 `.env`；若檔案已存在，請勿以範例覆蓋。範例值僅供本機開發，不能用於公開部署。`DB_PORT` 是 MySQL 映射到主機的連接埠，預設為 `3307`。
 
 ## 本機啟動前後端
 
@@ -46,7 +47,7 @@ docker compose ps
 uv sync --project backend
 ```
 
-從專案根目錄執行遷移並啟動 API：
+遷移會修改資料庫結構；對已有資料的資料庫先備份並確認目標，勿對正在使用的資料庫直接套用未驗證的變更。從專案根目錄執行遷移並啟動 API：
 
 ```powershell
 uv run --project backend alembic -c backend/alembic.ini upgrade head
@@ -96,7 +97,7 @@ docker compose run --rm backend uv run --no-sync alembic -c alembic.ini upgrade 
 docker compose up -d backend frontend
 ```
 
-後端容器使用 `DB_HOST=mysql` 和 `DB_PORT=3306`；MySQL 只綁定本機連接埠。開啟 `http://localhost:8080`。Nginx 會保留 `/api/` 原始路徑並轉發至後端。
+後端容器使用 `DB_HOST=mysql` 和 `DB_PORT=3306`；新 Compose 設定將 MySQL 和前端連接埠綁定 loopback。開啟 `http://localhost:8080`。Nginx 會保留 `/api/` 原始路徑並轉發至後端，Chat 路由關閉代理緩衝。已運行的舊容器在重建前仍維持舊配置。
 
 常用操作：
 
@@ -106,7 +107,11 @@ docker compose stop
 docker compose down
 ```
 
-`docker compose stop` 和 `docker compose down` 都會保留 MySQL 命名卷。刪除資料是另一項破壞性操作：`docker compose down --volumes`。一般重啟或測試資料庫恢復時不要使用該命令。
+`docker compose stop` 和 `docker compose down` 都會保留 MySQL、Chat 工作區及 Claude HOME 命名卷。刪除資料是另一項破壞性操作：`docker compose down --volumes`。一般重啟或測試資料庫恢復時不要使用該命令。
+
+Chat 工作區與 Claude HOME 是獨立持久卷，Compose backend 的 `HOME` 固定為 `/app/claude-home`；使用 Claude 時環境白名單也需包含 `HOME`。HOME 可能包含憑據等敏感資料，應限制存取並納入安全備份。首次掛載卷不會自動搬移舊容器內未持久化的資料，可能遮蔽舊位置；重建前請先確認並按需手動備份、遷移。映像內兩個目錄建立時權限為 `0700`，已有卷的內容和權限不會被自動修復或清除。
+
+`.dockerignore` 僅允許兩個映像所需的專案檔案進入建置內容，避免將 `.env`、工作區和本機環境一併送入 Docker 建置。
 
 ### Docker Engine 安裝在 WSL
 
@@ -145,19 +150,33 @@ uv run --python 3.14.4 uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-acce
 
 業務 API 回應包含 `code`、`message`、`data` 和 `request_id`。每個請求都使用服務端產生的請求 ID，並同時寫入回應 JSON 與 `X-Request-ID` 標頭。JSON 請求日誌輸出到標準輸出，不記錄憑據或請求正文。存活檢查與就緒檢查彼此獨立：MySQL 不可用時 API 仍可啟動；資料庫恢復後，就緒檢查會回報可用。
 
-Alembic 遷移需明確執行，不會在應用啟動時自動執行。首條遷移建立 `system_metadata`；用戶、任務和 Agent 資料表不在本階段範圍內。
+Alembic 遷移需明確執行，不會在應用啟動時自動執行。遷移建立 `system_metadata` 和 Chat 相關資料表；帳號、任務和 Agent 管理資料表不在本階段範圍內。
 
 ## 驗證說明
 
-後端測試使用臨時 SQLite 引擎驗證資料庫可用情況，並以失敗測試引擎驗證不可用情況，不需連接真實 MySQL。Compose 端到端檢查需要 Docker Engine 及可丟棄的本機測試資料庫。
+一般後端測試使用臨時 SQLite 或測試替身；MySQL 並發與外鍵測試為獨立 opt-in 測試，需使用可丟棄的隔離測試資料庫。Compose 端到端檢查需要 Docker Engine 及可丟棄的本機測試資料庫。
 
-2026-12-26 已執行的驗證：
+第 07 節的隔離 Mock 驗證：
+
+| 測試 | 結果 |
+| --- | --- |
+| Windows backend pytest | 53 passed、26 skipped；跳過 MySQL opt-in 與 POSIX／Docker 項目，另有 Starlette／httpx 棄用警告 |
+| WSL Runtime 與 Docker Mock | 34 項通過 |
+| 隔離 MySQL | 全新遷移、`alembic check`、同會話並發／跨會話並行和複合外鍵通過 |
+| 前端 | Node 26 的 SSE 測試 3 項及建置通過；Node 22.13.1 Docker 映像建置及 3 項 SSE 測試通過（type stripping 為實驗性功能）；隔離 Edge 瀏覽器驗證新建、續聊、流式輸出、切換、停止、刷新及文字安全渲染 |
+| Vite 與 Nginx | 隔離慢輸出測試確認結束前收到輸出並可停止 |
+| 關頁與滿載 | 隔離環境中關閉執行中的瀏覽器分頁，Mock 後台仍完成並保存結果及用量；同會話重複發送返回 409。實際 Mock CLI 的 SSE 事件數及位元組佇列滿載後仍完成並保存，位元組測試將事件數上限調高以單獨觸發 1 MiB 上限 |
+| 真實 Claude Chat | 2026-12-28 由使用者在本機 Compose 操作：兩輪續聊及刷新歷史正確，觀察到逐段輸出；取消後 Runtime 為 `cancelled`、無清理錯誤，原程序組已不存在 |
+
+真實 Chat 的 CLI 用量來源仍標記 `claude_result_unverified_semantics`；CLI 回報不等於供應商已核對帳單。關頁與佇列滿載測試使用隔離 Mock，不代表已用真實模型測試這兩種情況。
+
+2026-12-26 第 06 節已執行的驗證：
 
 | 測試 | 結果 |
 | --- | --- |
 | Windows 完整 backend pytest | 17 passed、24 skipped；POSIX Local／Docker 跳過，另有既有 Starlette／httpx 棄用警告 |
-| 最新 WSL Runtime 測試 | 33 項中 29 通過，4 Docker opt-in 跳過 |
-| 前次 WSL Runtime 含 Docker 測試 | 當時 32 項全部通過；最新新增工具／預算測試後未重跑 Docker 四項 |
+| 當時 WSL Runtime 測試 | 33 項中 29 通過，4 Docker opt-in 跳過 |
+| 當時 WSL Runtime 含 Docker 測試 | 32 項全部通過 |
 | WSL 真實 Claude | 文字執行與相同 HOME／工作區下的 Local 會話恢復通過 |
 | Compose 真實 HTTP/SSE | `RUNTIME_OK`、`succeeded`、exit 0、唯一 `finished`；readiness 200、未授權提交 401 |
 
@@ -168,10 +187,53 @@ Alembic 遷移需明確執行，不會在應用啟動時自動執行。首條遷
 ```powershell
 Set-Location backend
 $env:RUNTIME_API_ENABLED = "false"
+$env:CHAT_ENABLED = "false"
 .\.venv\Scripts\python.exe -m pytest tests -q
 ```
 
 該環境變量對當前 PowerShell 會話及後續子進程有效，需恢復原環境時另開終端。HTTP API 測試自行啟用隔離設定並指定 Mock／Local，不呼叫付費模型；WSL Local／Docker 命令見下節。
+
+## Chat（第 07 節）
+
+Chat 預設關閉，需先完成資料庫遷移，再明確設定 `CHAT_ENABLED=true`。`CHAT_ADAPTER=mock`、`CHAT_ENVIRONMENT=local` 是預設值，不會呼叫付費模型。Local 執行需 POSIX 系統；WSL 內執行後端或 Compose backend 容器可使用 Local，Windows 原生 Local 不支援。`RUNTIME_WORKSPACE_ROOT` 必須指向已存在的受信任目錄；Compose 範例可使用容器內 `/app/workspaces`。
+
+例如在 WSL 的**獨立開發環境**啟動 Mock 後端（先設定好隔離的資料庫連線、完成遷移及安裝依賴）：
+
+```sh
+cd /mnt/d/SuperAgent/superagent_python/backend
+mkdir -p "$HOME/superagent-chat-workspaces"
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv-wsl"
+export CHAT_ENABLED=true CHAT_ADAPTER=mock CHAT_ENVIRONMENT=local
+export RUNTIME_API_ENABLED=false
+export RUNTIME_WORKSPACE_ROOT="$HOME/superagent-chat-workspaces"
+uv run --python 3.14.4 uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+另行啟動前端 `npm run dev`，在工作台新建聊天並發送訊息。Compose 的 Mock 設定如下，寫入自己的 `.env` 並確認隔離資料庫、完成遷移後重新建立服務；不要以此覆蓋正在運行的環境：
+
+```dotenv
+CHAT_ENABLED=true
+CHAT_ADAPTER=mock
+CHAT_ENVIRONMENT=local
+RUNTIME_WORKSPACE_ROOT=/app/workspaces
+```
+
+要使用 Claude，需另外配置受信任的 CLI、環境白名單、模型和預算，將 `CHAT_ADAPTER` 設為 `claude` 後重新啟動；這會呼叫模型並可能產生費用。第 06 節的真實 Runtime 驗證不等同於第 07 節的真實 Chat 驗證。
+
+本功能僅供單個後端進程和受信任的本地開發，使用固定 `CHAT_OWNER_ID`、`CHAT_AGENT_ID`，不是登入、使用者隔離或生產環境授權。Chat 檢查 loopback Host、相同 HTTP Origin（如有）及 POST JSON；這些限制不能防止本機其他程式偽造請求，也不是 TLS 或多租戶安全邊界。不要公開暴露服務或同時以多個後端實例操作同一 Chat 資料庫。
+
+| 方法 | 路徑 | 說明 |
+| --- | --- | --- |
+| POST | `/api/v1/chat/sessions` | JSON `{}`，建立會話 |
+| GET | `/api/v1/chat/sessions` | 列出本地身份的會話 |
+| GET | `/api/v1/chat/sessions/{id}/messages` | 查詢持久化歷史與會話狀態 |
+| POST | `/api/v1/chat/sessions/{id}/messages` | JSON `{"content":"..."}`，返回 `accepted`、`started`、`output`、`usage`、`error`、`finished` SSE |
+| POST | `/api/v1/chat/sessions/{id}/stop` | JSON `{}`，請求停止；接受不代表程序已退出 |
+| POST | `/api/v1/chat/sessions/{id}/retry-cleanup` | JSON `{}`，僅供管理員重試當前進程仍持有的未確認清理 |
+
+同一會話一次只允許一個運行，重複提交返回 409；不同會話可並行。預設輸入上限 32 KiB、回覆上限 1 MiB（均按 UTF-8 bytes），SSE 等待佇列最多 128 個事件且最多 1 MiB，先達者生效；可參考 `.env.example` 調整。慢客戶端超限或斷線只結束展示，後台仍排空並保存結果；請刷新歷史，不要自動重發。最終保存失敗會提示 `save_failed`、阻止續聊，並最多重試保存三次，不重跑 CLI。用量只記錄可確認的來源與數值；CLI 回報費用並非供應商已核對帳單。
+
+重啟時未完成的運行會被標記 `service_interrupted`，會話保守阻止續聊，不自動重跑，也不能僅修改資料庫解除。`cleanup_unconfirmed` 僅可在相同後端進程仍持有 Runtime handle 時重試：另設至少 32 bytes 的獨立隨機 `CHAT_ADMIN_TOKEN`，由受信任的管理客戶端在 `Authorization: Bearer ...` 中提供，不放入瀏覽器或 URL。重試未確認、handle 已遺失或 CLI 續聊資料不可用時仍保持 blocked；重啟後先由管理員核對實際資源，使用新會話，勿盲目終止 PID 或直接改資料庫狀態。
 
 ## CLI Runtime（第 06 節已完成）
 
@@ -207,7 +269,7 @@ Local 在清理受控進程組之前保留尚未回收的組長，並先發送 S
 
 此 API 僅供單實例、受信任的本地開發，預設關閉。啟用前必須設定 `RUNTIME_API_ENABLED=true`、指向已存在目錄的 `RUNTIME_WORKSPACE_ROOT`，以及至少 32 bytes 的隨機 `RUNTIME_API_TOKEN`。令牌應透過安全的環境設定提供，不要提交、記錄或放入 URL。啟用但未設定有效令牌時，後端會拒絕啟動。所有 Runtime 請求都須帶 `Authorization: Bearer <token>`。
 
-服務端使用 `RUNTIME_API_ADAPTER`（程式預設 `mock`）及 `RUNTIME_API_ENVIRONMENT`（預設 `local`）決定執行方式；客戶端不能指定程序、工作區、模型或環境。Local 繼承後端權限；容器內的 Local 是容器內部，不是 WSL 宿主機。只有在可信環境啟用，並將服務綁定 loopback 或透過安全代理限制存取；令牌不提供 TLS、多租戶或執行隔離。現有 Compose 前端綁定所有網路介面，不能僅憑令牌就視為公開部署安全。
+服務端使用 `RUNTIME_API_ADAPTER`（程式預設 `mock`）及 `RUNTIME_API_ENVIRONMENT`（預設 `local`）決定執行方式；客戶端不能指定程序、工作區、模型或環境。Local 繼承後端權限；容器內的 Local 是容器內部，不是 WSL 宿主機。只有在可信環境啟用，並將服務綁定 loopback 或透過安全代理限制存取；令牌不提供 TLS、多租戶或執行隔離。新的 Compose 前端設定綁定 loopback，舊容器在重建前仍維持原有綁定；兩者都不能僅憑令牌視為公開部署安全。
 
 | 方法 | 路徑 | 說明 |
 | --- | --- | --- |
@@ -241,7 +303,7 @@ Claude 協定測試中的 `backend/tests/fixtures/claude-sdk-0.2.188.jsonl` 依 
 
 目前 `RUNTIME_CLAUDE_TOOLS_ENABLED=false`：啟用 bare 模式並關閉內建工具、MCP、skills 和 Chrome，權限提示一律拒絕；bare 模式的授權需提供 `ANTHROPIC_API_KEY`。`RUNTIME_CLAUDE_MAX_BUDGET_USD=0.05` 設定每輪 CLI 費用限額，`CLAUDE_CODE_MAX_OUTPUT_TOKENS=512` 限制輸出。CLI 計價與 DeepSeek 帳單可能不同，因此此限額不是經核實的供應商硬性帳單上限，也不是 API 全部請求的總預算。這些限制只由服務端設定，不由 HTTP 客戶端指定。
 
-修改本機設定後在 WSL 執行 `docker compose build backend`、`docker compose up -d --no-deps backend`。目前已驗證現有 Nginx 入口的真實 HTTP/SSE 請求：返回 `RUNTIME_OK`、`succeeded`、exit 0，唯一 `finished`；CLI 回報 USD 0.00096，資料庫 readiness 為 200。API 仍不提供 Chat 或跨 HTTP 請求的 CLI 會話恢復；容器重建會丟失未持久化的 HOME/工作區。
+修改本機設定後在 WSL 執行 `docker compose build backend`、`docker compose up -d --no-deps backend`。先前已驗證當時 Nginx 入口的真實 Runtime HTTP/SSE 請求：返回 `RUNTIME_OK`、`succeeded`、exit 0，唯一 `finished`；CLI 回報 USD 0.00096，資料庫 readiness 為 200。Runtime HTTP API 本身不提供跨 HTTP 請求的 CLI 會話恢復；Chat 使用獨立的持久化流程。新 Compose 設定提供 HOME／工作區卷，但不會自動遷移舊容器的資料。
 
 切回離線模式可設定 `RUNTIME_API_ADAPTER=mock` 並重新建立 backend 容器。工具執行權限、多租戶隔離、Claude Docker 環境插件及上下文注入不在此真實文字/恢復驗證範圍內；這裡的 Claude 在 backend 容器內使用 Local，不是 Runtime 的 Docker 插件。
 

@@ -29,8 +29,11 @@ services:
     environment:
       DB_HOST: mysql
       DB_PORT: "3306"
+      HOME: /app/claude-home
     volumes:
       - ${RUNTIME_CLAUDE_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}:/run/company-ca.crt:ro
+      - chat_workspaces:/app/workspaces
+      - chat_claude_home:/app/claude-home
     expose:
       - "8000"
     restart: unless-stopped
@@ -40,10 +43,12 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     depends_on:
       - backend
     restart: unless-stopped
 
 volumes:
   mysql_data:
+  chat_workspaces:
+  chat_claude_home:

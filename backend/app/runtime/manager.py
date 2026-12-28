@@ -115,6 +115,11 @@ class RunHandle:
         self._ensure_available()
         return self._result.result() if self._result.done() else None
 
+    @property
+    def resource_id(self) -> str | None:
+        self._ensure_available()
+        return self._process.resource_id if self._process is not None else None
+
     async def wait(self) -> RunResult:
         self._ensure_available()
         return await asyncio.shield(self._result)
@@ -372,11 +377,13 @@ class RuntimeManager:
 
         def display(text: str, stream: str) -> None:
             encoded = text.encode("utf-8")
+            truncated = False
             if len(encoded) > self.output_limit:
                 suffix = " [output truncated]"
                 prefix = self.output_limit - len(suffix.encode("utf-8"))
                 text = encoded[:prefix].decode("utf-8", errors="ignore") + suffix
-            handle._emit("output", {"stream": stream, "text": text}, display=True)
+                truncated = True
+            handle._emit("output", {"stream": stream, "text": text, "truncated": truncated}, display=True)
 
         def parse_line(line: bytes, stream: str) -> None:
             nonlocal protocol_error, unknown_logged
@@ -403,7 +410,7 @@ class RuntimeManager:
                         display(data["text"], stream)
                     elif kind == "usage":
                         handle._emit("usage", data, display=True)
-                if adapter.text is not None and len(adapter.text.encode("utf-8")) > self.event_limit:
+                if adapter.text is not None and len(adapter.text.encode("utf-8")) > self.record_limit:
                     raise ValueError("result exceeds limit")
             except (UnicodeDecodeError, ValueError, TypeError):
                 protocol_error = True

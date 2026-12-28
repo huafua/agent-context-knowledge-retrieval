@@ -35,6 +35,17 @@ class Settings(BaseSettings):
     runtime_api_token: SecretStr | None = None
     runtime_api_adapter: Literal["mock", "claude"] = "mock"
     runtime_api_environment: Literal["local", "docker"] = "local"
+    chat_enabled: bool = False
+    chat_owner_id: str = Field(default="local-developer", min_length=1, max_length=128)
+    chat_agent_id: str = Field(default="superagent", min_length=1, max_length=128)
+    chat_adapter: Literal["mock", "claude"] = "mock"
+    chat_environment: Literal["local", "docker"] = "local"
+    chat_model_id: str | None = Field(default=None, max_length=128)
+    chat_message_limit: int = Field(default=32 * 1024, gt=0)
+    chat_reply_limit: int = Field(default=1024 * 1024, gt=0)
+    chat_queue_events: int = Field(default=128, gt=0)
+    chat_queue_bytes: int = Field(default=1024 * 1024, ge=2048)
+    chat_admin_token: SecretStr | None = None
 
     @property
     def database_url(self) -> URL:

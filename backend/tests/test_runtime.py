@@ -619,6 +619,26 @@ class FragmentedProtocolStream:
 
 
 class ClaudeRuntimeProtocolTests(unittest.IsolatedAsyncioTestCase):
+    async def test_result_uses_record_limit_not_display_buffer_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            process = ControlledProcess()
+            payload = json.dumps({"type": "result", "text": "x" * 5000}).encode() + b"\n"
+            process.stdout.feed_data(payload)
+            process.stdout.feed_eof()
+            process.stderr.feed_eof()
+            process.returncode = 0
+            process._exit.set()
+            environment = ControlledEnvironment(process)
+            environment.proceed.set()
+            manager = RuntimeManager(Path(directory), event_limit=2048, record_limit=8192)
+            manager._environment = environment
+            try:
+                result = await manager.submit(RunRequest("test", manager.root)).wait()
+                self.assertEqual(result.status, "succeeded")
+                self.assertEqual(len(result.text), 5000)
+            finally:
+                await manager.close()
+
     async def test_real_protocol_fragmentation_and_failure_variants(self):
         fixture = Path(__file__).parent / "fixtures" / "claude-2.1.332-deepseek.jsonl"
         records = [json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()]
